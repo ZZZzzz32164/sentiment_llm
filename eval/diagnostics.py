@@ -31,8 +31,15 @@ SEED = 42
 
 
 def tok_keep_single(text):
+    """保留单字（当前方案）：只去停用词与纯标点。"""
     words = jieba.lcut(clean(text))
     return [w for w in words if w.strip() and w not in STOPWORDS]
+
+
+def tok_drop_single(text):
+    """丢弃单字（旧方案，用于消融对照）。"""
+    words = jieba.lcut(clean(text))
+    return [w for w in words if w.strip() and w not in STOPWORDS and len(w) > 1]
 
 
 def main():
@@ -78,14 +85,20 @@ def main():
     print("  Count  + NB        %.4f   <- 与多项式NB的假设更匹配" % acc_nb_count)
 
     # ---- 4) 丢单字的影响 ----
-    print("\n[4] 特征里保留单字 vs 丢弃单字（全量）")
-    v_single = TfidfVectorizer(tokenizer=tok_keep_single, token_pattern=None,
-                               ngram_range=(1, 2), min_df=2, max_features=5000,
-                               sublinear_tf=True)
-    Xs_tr, Xs_te = v_single.fit_transform(Xtr), v_single.transform(Xte)
-    acc_single = accuracy_score(yte, MultinomialNB(alpha=1.0).fit(Xs_tr, ytr).predict(Xs_te))
-    print("  丢单字（当前）     %.4f" % acc_nb_tfidf)
-    print("  保留单字           %.4f   差 %+.4f" % (acc_single, acc_single - acc_nb_tfidf))
+    print("\n[4] 特征里保留单字 vs 丢弃单字（全量，同一 80/20 切分）")
+    v_keep = TfidfVectorizer(tokenizer=tok_keep_single, token_pattern=None,
+                             ngram_range=(1, 2), min_df=2, max_features=5000,
+                             sublinear_tf=True)
+    Xk_tr, Xk_te = v_keep.fit_transform(Xtr), v_keep.transform(Xte)
+    acc_keep = accuracy_score(yte, MultinomialNB(alpha=1.0).fit(Xk_tr, ytr).predict(Xk_te))
+
+    v_drop = TfidfVectorizer(tokenizer=tok_drop_single, token_pattern=None,
+                             ngram_range=(1, 2), min_df=2, max_features=5000,
+                             sublinear_tf=True)
+    Xd_tr, Xd_te = v_drop.fit_transform(Xtr), v_drop.transform(Xte)
+    acc_drop = accuracy_score(yte, MultinomialNB(alpha=1.0).fit(Xd_tr, ytr).predict(Xd_te))
+    print("  保留单字（当前方案） %.4f" % acc_keep)
+    print("  丢弃单字（旧方案）   %.4f   差 %+.4f" % (acc_drop, acc_keep - acc_drop))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ STOPWORDS = {
 
 _URL_RE = re.compile(r"https?://\S+|www\.\S+")
 _NUM_RE = re.compile(r"\d+")
+# 至少包含一个中文/字母/数字字符，用来滤掉纯标点与符号
+_TOKEN_RE = re.compile(r"[\u4e00-\u9fa5A-Za-z0-9]")
 
 
 def clean(text: str) -> str:
@@ -27,12 +29,19 @@ def clean(text: str) -> str:
 
 
 def tokenize(text: str):
-    """jieba 分词 + 去停用词，返回词列表。"""
+    """jieba 分词 + 去停用词。
+
+    保留单字：中文里「差 / 贵 / 烂 / 好 / 赞」这类单字本身带极性，
+    丢掉他们会损失约 1.3 个点（见 README「消融：单字要不要留」）。
+    只过滤停用词与纯标点。
+    """
     text = clean(text)
     words = []
     for w in jieba.cut(text):
         w = w.strip()
-        if not w or w in STOPWORDS or len(w) == 1:
+        if not w or w in STOPWORDS:
+            continue
+        if not _TOKEN_RE.search(w):
             continue
         words.append(w)
     return words
