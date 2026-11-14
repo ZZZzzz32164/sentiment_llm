@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
 """模型训练与评估：朴素贝叶斯（jieba+TF-IDF），与大模型(DeepSeek)判别对比。"""
+import argparse
 import os
+
 import pandas as pd
 import joblib
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.model_selection import cross_val_score
 from sklearn.metrics import accuracy_score
 
-from data_loader import load_data, split_sets
-from annotate import annotate, llm_annotate
-from features import fit_vectorizer
+from .data_loader import load_data, split_sets
+from .annotate import annotate, llm_annotate
+from .features import fit_vectorizer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -58,14 +60,36 @@ def train_and_evaluate(n_train: int = 300, n_eval: int = 200, seed: int = 42):
     vec_path = os.path.join(ROOT, "vectorizer.joblib")
     joblib.dump(model, model_path)
     joblib.dump(vec, vec_path)
-    pd.DataFrame({
-        "split": ["train_pool", "eval_set"],
-        "n": [len(train_df), len(eval_set)],
-        "nb_acc": [cv.mean(), nb_acc],
-        "llm_acc": [llm_acc, llm_acc],
-    }).to_csv(os.path.join(DATA_DIR, "metrics.csv"), index=False, encoding="utf-8-sig")
-    print("已保存: model.joblib / vectorizer.joblib / metrics.csv")
+
+    # 本次运行追加到 metrics_train.csv（不覆盖人工整理的 data/metrics.csv）
+    run_path = os.path.join(DATA_DIR, "metrics_train.csv")
+    row = pd.DataFrame([{
+        "split": "eval_set",
+        "train_mode": "llm_{}".format(len(train_df)),
+        "n_train": len(train_df),
+        "n_test": len(eval_set),
+        "model": "nb",
+        "acc": round(float(nb_acc), 4),
+        "macro_f1": "",
+        "llm_acc": round(float(llm_acc), 4),
+        "cv5_mean": round(float(cv.mean()), 4),
+        "cv5_std": round(float(cv.std()), 4),
+        "note": "python -m src.train",
+    }])
+    header = not os.path.exists(run_path)
+    row.to_csv(run_path, mode="a", header=header, index=False, encoding="utf-8")
+    print("已保存: model.joblib / vectorizer.joblib / data/metrics_train.csv")
+    print("多口径对照表见 data/metrics.csv")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="训练并评估：jieba + TF-IDF + 朴素贝叶斯")
+    parser.add_argument("--n-train", type=int, default=300, help="训练池大小（走大模型标注）")
+    parser.add_argument("--n-eval", type=int, default=200, help="评估集大小")
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args(argv)
+    train_and_evaluate(n_train=args.n_train, n_eval=args.n_eval, seed=args.seed)
 
 
 if __name__ == "__main__":
-    train_and_evaluate()
+    main()

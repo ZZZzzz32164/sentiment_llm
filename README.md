@@ -37,15 +37,20 @@ sentiment_llm/
 
 ## 快速开始
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt      # 版本已锁定（Python 3.8.10 上验证）
 
 # 1) 配置 DeepSeek Key：复制 .env 示例，填 API_KEY
 # 2) 大模型标注训练集 → 训练朴素贝叶斯 → 与大模型对比
-python src/train.py
+python -m src.train                  # 可加 --n-train 300 --n-eval 200 --seed 42
 
-# 3) 预测
-python src/predict.py "这家酒店服务很好，房间干净舒适。"
+# 3) 预测（模型产物随仓库提供，可直接用）
+python -m src.predict --text "衣服质量很好，穿着舒服"
+python -m src.predict --text "质量太差，退货了" --probs     # 带置信度
+python -m src.predict --file reviews.txt --json            # 一行一条，JSON 输出
+echo "物流很快" | python -m src.predict                     # 管道输入
 ```
+
+> 注：模型在**电商评论**上训练，换到酒店/数码等语料外主题（如「房间」「前台」）会明显变差——这是词表覆盖问题，不是实现错误。
 
 ## 结果（一次真实运行）
 | 指标 | 数值 |
@@ -53,6 +58,9 @@ python src/predict.py "这家酒店服务很好，房间干净舒适。"
 | 朴素贝叶斯 训练池 5 折交叉验证 | **0.7733** ± 0.0512 |
 | 朴素贝叶斯 评估集准确率（300 条弱监督训练） | **0.7850** |
 | DeepSeek 大模型 评估集准确率 | **0.9550** |
+
+完整口径见 **`data/metrics.csv`**（8 行：5 折 / 200 条 / 12545 条大测试集 / 全量真标签 / 路由曲线），每行带 `n_train`、`n_test` 与训练方式，避免把不同测试集的数字直接相减。
+`python -m src.train` 每次运行的结果追加到 `data/metrics_train.csv`，不覆盖这张对照表。
 
 ---
 
