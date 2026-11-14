@@ -17,6 +17,7 @@ sentiment_llm/
 ├─ data/                  # 公开数据集 data.csv + 大模型标注结果 llm_annotated.csv + 指标 metrics.csv
 ├─ src/
 │  ├─ data_loader.py      # 读取 / 清洗 / 拆分（Pandas）
+│  ├─ crawl_bili.py       # 爬 B 站评论区（跨域测试集）
 │  ├─ annotate.py         # DeepSeek 大模型标注
 │  ├─ features.py         # jieba 分词 + TF-IDF
 │  ├─ train.py            # 朴素贝叶斯训练评估 + 与 LLM 对比
@@ -27,6 +28,7 @@ sentiment_llm/
 │  ├─ error_cases.py      # 错误分析：错判样本导出 + 规则粗分
 │  ├─ diagnostics.py      # 体检：标签噪声 / 单字代价 / 特征与模型组合
 │  ├─ label_noise.py      # 生成 results/label_noise.md（错判方向与类型）
+│  ├─ cross_domain.py     # 跨域实验：B 站评论上的表现
 │  └─ results/            # 跑完落盘的 json / csv
 ├─ requirements.txt
 └─ README.md
@@ -118,6 +120,34 @@ python -m eval.error_cases --data data/data.csv --n-cases 40
 | 其他（短文本、反讽、标注噪声） | 10 |
 
 **约 70% 的错判与否定或转折有关。** 这是朴素贝叶斯的固有弱点：它假设词相互独立，抓不住「不是不好」「东西好但物流慢」这种语义翻转。改进方向：字符级 n-gram、否定词作用域规则、或直接换成上下文模型。结果见 `eval/results/error_cases.csv`。
+
+## 跨域实验：把模型拿到真实网络口语上
+
+```bash
+python -m src.crawl_bili --videos 10 --per-video 600 --out data/bili_reviews.csv
+python -m eval.cross_domain label     # DeepSeek 三分类标注（正 / 负 / 中性）
+python -m eval.cross_domain eval      # 电商留出集 vs B 站评论
+```
+
+B 站热门视频评论区，公开接口 + cursor 翻页 + 0.9s 限速，清洗后 **1068 条**；
+DeepSeek 标注（temperature=0）：**中性 646 / 正面 329 / 负面 93**。
+
+| 测试集 | 准确率 |
+|---|---|
+| 电商留出集（12545 条） | 0.8903 |
+| B 站评论（正 / 负 422 条） | **0.7227** |
+| B 站「全猜正面」基线 | 0.7801 |
+
+四件事：
+
+1. **掉 16.8 个点，而且低于多数类基线。** 不是「稍微不准」，是在新领域里基本失效。
+2. **失效方式是过度判负**：真实 93 条负面，模型判了 478 条负面。电商里「差评 / 退货」是负向，
+   B 站里「营销号 / 恰饭」才是负向，词表根本对不上。
+3. **60% 的评论是中性**：真实评论区大部分在讨论信息、玩梗、报数，不表达态度。
+   电商数据集里没有这一类，模型只能硬分正负。
+4. 所以「电商 0.89」不能直接上线：**同一个模型换个场景，比瞎猜还差。**
+
+局限：1068 条、单次大模型标注、无人工复核，只能当方向性证据，不能当精确指标。
 
 ## 体检：现在的瓶颈在哪
 
