@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """训练标签噪声报告：300 条 LLM 标注里到底错了哪些、错在什么类型上。
 
-输出 eval/results/label_noise.md（可直接贴进 README 或面试时翻）。
+输出 eval/results/label_noise.md（可直接贴进 README 或查阅）。
 """
 import os
 import sys
